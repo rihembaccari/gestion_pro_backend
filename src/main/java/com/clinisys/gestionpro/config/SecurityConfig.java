@@ -7,6 +7,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
+import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
@@ -20,6 +21,7 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 import java.util.List;
 
 @Configuration
+@EnableMethodSecurity   // ← enables @PreAuthorize on controllers
 @RequiredArgsConstructor
 public class SecurityConfig {
 
@@ -45,8 +47,10 @@ public class SecurityConfig {
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration config = new CorsConfiguration();
-        config.setAllowedOrigins(List.of("http://localhost:5173", "http://localhost:3000"));
-        config.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS"));
+        config.setAllowedOriginPatterns(List.of("*"));
+        config.setAllowedMethods(List.of(
+                "GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"
+        ));
         config.setAllowedHeaders(List.of("*"));
         config.setAllowCredentials(true);
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
@@ -61,39 +65,62 @@ public class SecurityConfig {
                 .csrf(csrf -> csrf.disable())
                 .authorizeHttpRequests(auth -> auth
 
-                        // Public — login only (register is removed from public)
+                        // ── Preflight (OPTIONS) — always allow ────────────────
+                        .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
+
+                        // ── Public ────────────────────────────────────────────
                         .requestMatchers("/api/auth/login").permitAll()
 
-                        // User management — ADMIN only
+                        // ── User management ───────────────────────────────────
                         .requestMatchers(HttpMethod.POST,   "/api/utilisateurs/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.PUT,    "/api/utilisateurs/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.DELETE, "/api/utilisateurs/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.GET,    "/api/utilisateurs/**").authenticated()
 
-                        // Projects — authenticated (service layer enforces role rules)
-                        .requestMatchers("/api/projets/**").authenticated()
+                        // ── Projects ──────────────────────────────────────────
+                        .requestMatchers(HttpMethod.GET,    "/api/projets/**").authenticated()
+                        .requestMatchers(HttpMethod.POST,   "/api/projets/**").hasAnyRole("ADMIN", "CHEF_PROJET")
+                        .requestMatchers(HttpMethod.PUT,    "/api/projets/**").hasAnyRole("ADMIN", "CHEF_PROJET")
+                        .requestMatchers(HttpMethod.DELETE, "/api/projets/**").hasAnyRole("ADMIN", "CHEF_PROJET")
 
-                        // Reference data — authenticated
+                        // ── Reference data ────────────────────────────────────
                         .requestMatchers("/api/regions/**").authenticated()
                         .requestMatchers("/api/statuts/**").authenticated()
 
-                                // Charters — both roles can read and save
-                                .requestMatchers(HttpMethod.GET,    "/api/charters/**").authenticated()
-                                .requestMatchers(HttpMethod.POST,   "/api/charters/**").authenticated()
-// Only admin can delete
-                                .requestMatchers(HttpMethod.DELETE, "/api/charters/**").hasRole("ADMIN")
+                        // ── Processus ─────────────────────────────────────────
+                        .requestMatchers(HttpMethod.GET,    "/api/processus/**").authenticated()
+                        .requestMatchers(HttpMethod.POST,   "/api/processus/**").hasAnyRole("ADMIN", "CHEF_PROJET")
+                        .requestMatchers(HttpMethod.PUT,    "/api/processus/**").hasAnyRole("ADMIN", "CHEF_PROJET")
+                        .requestMatchers(HttpMethod.DELETE, "/api/processus/**").hasAnyRole("ADMIN", "CHEF_PROJET")
 
-                        //processus
-                                .requestMatchers(HttpMethod.GET,  "/api/projets/*/processus").authenticated()
-                                .requestMatchers(HttpMethod.POST, "/api/projets/*/processus").hasAnyRole("ADMIN","CHEF_PROJET")
-                                .requestMatchers(HttpMethod.PUT,  "/api/processus/**").hasAnyRole("ADMIN","CHEF_PROJET")
-                                .requestMatchers(HttpMethod.DELETE,"/api/processus/**").hasAnyRole("ADMIN","CHEF_PROJET")
-
+                        // ── Taches ────────────────────────────────────────────
+                        .requestMatchers(HttpMethod.GET,    "/api/taches/**").authenticated()
+                        .requestMatchers(HttpMethod.POST,   "/api/taches/**").hasAnyRole("ADMIN", "CHEF_PROJET")
+                        .requestMatchers(HttpMethod.PUT,    "/api/taches/**").hasAnyRole("ADMIN", "CHEF_PROJET")
+                        .requestMatchers(HttpMethod.PATCH,  "/api/taches/**").hasAnyRole("ADMIN", "CHEF_PROJET")
+                        .requestMatchers(HttpMethod.DELETE, "/api/taches/**").hasAnyRole("ADMIN", "CHEF_PROJET")
 
                         .anyRequest().authenticated()
                 )
                 .sessionManagement(session ->
                         session.sessionCreationPolicy(SessionCreationPolicy.STATELESS)
+                )
+                // 401 when token missing/invalid, 403 when role insufficient
+                .exceptionHandling(ex -> ex
+                        .authenticationEntryPoint((request, response, authException) -> {
+                            response.setContentType("application/json;charset=UTF-8");
+                            response.setStatus(401);
+                            response.getWriter().write(
+                                    "{\"error\":\"Missing or invalid token — please log in\"}"
+                            );
+                        })
+                        .accessDeniedHandler((request, response, accessDeniedException) -> {
+                            response.setContentType("application/json;charset=UTF-8");
+                            response.setStatus(403);
+                            response.getWriter().write(
+                                    "{\"error\":\"Access denied — insufficient permissions\"}"
+                            );
+                        })
                 )
                 .addFilterBefore(
                         jwtAuthenticationFilter(),

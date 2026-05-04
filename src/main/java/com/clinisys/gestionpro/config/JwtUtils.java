@@ -16,7 +16,7 @@ public class JwtUtils {
                             .getBytes()
             );
 
-    private final long jwtExpirationMs = 86400000; // 1 day
+    private final long jwtExpirationMs = 3600000; //1H //86400000; // 24 hours
 
     public String generateJwtToken(String email) {
         return Jwts.builder()
