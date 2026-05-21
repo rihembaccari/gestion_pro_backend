@@ -100,6 +100,13 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.PATCH,  "/api/taches/**").hasAnyRole("ADMIN", "CHEF_PROJET")
                         .requestMatchers(HttpMethod.DELETE, "/api/taches/**").hasAnyRole("ADMIN", "CHEF_PROJET")
 
+                        // ── AI Task Generation ─────────────────────────────
+                        .requestMatchers("/api/projets/*/ai/**").hasAnyRole("ADMIN", "CHEF_PROJET")
+                        .requestMatchers("/api/ai/taches/**").hasAnyRole("ADMIN", "CHEF_PROJET")
+
+                        .requestMatchers("/api/projets/*/ai/risques/**").hasAnyRole("ADMIN", "CHEF_PROJET")
+                        .requestMatchers("/api/ai/risques/**").hasAnyRole("ADMIN", "CHEF_PROJET")
+
                         .anyRequest().authenticated()
                 )
                 .sessionManagement(session ->
