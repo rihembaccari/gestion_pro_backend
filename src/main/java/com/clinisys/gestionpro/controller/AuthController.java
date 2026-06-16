@@ -35,7 +35,7 @@ public class AuthController {
             // Block PENDING users from logging in
             if (user.getStatus() == User.Status.PENDING) {
                 return ResponseEntity.status(403)
-                        .body("Votre compte est en attente d'activation par l'administrateur.");
+                        .body("Your account is awaiting activation by the administrator.");
             }
 
             String jwt    = jwtUtils.generateJwtToken(req.getEmail());
@@ -45,7 +45,7 @@ public class AuthController {
             return ResponseEntity.ok(new JwtResponse(jwt, "Bearer", status, role));
 
         } catch (BadCredentialsException e) {
-            return ResponseEntity.status(401).body("Email ou mot de passe incorrect");
+            return ResponseEntity.status(401).body("Incorrect email or password");
         }
     }
 

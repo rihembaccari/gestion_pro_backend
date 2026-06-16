@@ -14,6 +14,8 @@ public class DemandeChangementRequestDto {
     private Urgence          urgence;
     private ImpactChangement impactChangement;
     private String           moduleErp;
+    private String           effortEstime;
+    private LocalDate        dateLivraisonPrevue;
     private Long             demandeurId;
     private Long             chefProjetAssigneId;
 }

@@ -11,7 +11,7 @@ import lombok.*;
 @ToString
 public class User {
 
-    public enum Role   { ADMIN, CHEF_PROJET }
+    public enum Role   { ADMIN, CHEF_PROJET, CCB_MANAGER}
     public enum Status { PENDING, ACTIVE }
 
     @Id @GeneratedValue(strategy = GenerationType.IDENTITY)

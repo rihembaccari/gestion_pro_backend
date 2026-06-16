@@ -14,7 +14,7 @@ public class CostLine {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    // Category of cost (e.g. "Licences", "Matériel", "Main d'œuvre")
+    // Category of cost (e.g. "Licenses", "Hardware", "Labor")
     @Column(name = "cost_type")
     private String costType;
 

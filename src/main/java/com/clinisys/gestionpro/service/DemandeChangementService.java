@@ -15,46 +15,66 @@ import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDateTime;
-import java.util.List;
+import java.util.*;
 import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
 public class DemandeChangementService {
 
-    private final DemandeChangementRepository   demandeRepo;
+    private final DemandeChangementRepository    demandeRepo;
     private final CommentaireChangementRepository commentaireRepo;
-    private final ProjetRepository              projetRepo;
-    private final UserRepository                userRepo;
+    private final ProjetRepository               projetRepo;
+    private final UserRepository                 userRepo;
     private final ChangeRequestIdGeneratorService idGenerator;
-    private final FileStorageService            fileStorage;
 
-    // ── List with filters ──────────────────────────────────────
+    private static final Map<StatutChangement, Set<StatutChangement>> TRANSITIONS =
+            Map.of(
+                    StatutChangement.EN_ATTENTE, Set.of(StatutChangement.EN_ANALYSE),
+                    StatutChangement.EN_ANALYSE, Set.of(StatutChangement.APPROUVEE,
+                            StatutChangement.REFUSEE),
+                    StatutChangement.APPROUVEE,  Set.of(StatutChangement.EN_COURS),
+                    StatutChangement.EN_COURS,   Set.of(StatutChangement.LIVREE),
+                    StatutChangement.LIVREE,     Set.of(StatutChangement.FERMEE),
+                    StatutChangement.REFUSEE,    Set.of(),
+                    StatutChangement.FERMEE,     Set.of()
+            );
+
+    // ── Filtered by project (Chef de Projet / Admin) ─────────
     @Transactional(readOnly = true)
     public List<DemandeChangementDto> findByProjet(Long projetId, String statut,
                                                    String urgence, String moduleErp,
                                                    Long demandeurId) {
-        StatutChangement s = parse(statut,   StatutChangement.class);
-        Urgence          u = parse(urgence,  Urgence.class);
-        return demandeRepo.findByFilters(projetId, s, u,
-                        moduleErp != null && moduleErp.isBlank() ? null : moduleErp,
-                        demandeurId)
+        StatutChangement s = parse(statut,  StatutChangement.class);
+        Urgence          u = parse(urgence, Urgence.class);
+        String mod = (moduleErp != null && moduleErp.isBlank()) ? null : moduleErp;
+        return demandeRepo.findByFilters(projetId, s, u, mod, demandeurId)
                 .stream().map(DemandeChangementDto::from).collect(Collectors.toList());
     }
 
-    // ── Detail ─────────────────────────────────────────────────
+    // ── All changements — CCB/ADMIN sees all projects ────
+    @Transactional(readOnly = true)
+    public List<DemandeChangementDto> findAll(String statut, String urgence, String moduleErp) {
+        StatutChangement s = parse(statut,  StatutChangement.class);
+        Urgence          u = parse(urgence, Urgence.class);
+        String mod = (moduleErp != null && moduleErp.isBlank()) ? null : moduleErp;
+        return demandeRepo.findAllWithFilters(s, u, mod)
+                .stream().map(DemandeChangementDto::from).collect(Collectors.toList());
+    }
+
     @Transactional(readOnly = true)
     public DemandeChangementDto getById(Long id) {
         return DemandeChangementDto.from(findOrThrow(id));
     }
 
-    // ── Create ─────────────────────────────────────────────────
     @Transactional
     public DemandeChangementDto create(Long projetId,
                                        DemandeChangementRequestDto req,
                                        List<MultipartFile> files) {
         Projet projet = projetRepo.findById(projetId)
                 .orElseThrow(() -> new EntityNotFoundException("Project not found: " + projetId));
+        if (req.getTitre() == null || req.getTitre().isBlank())
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Titre is required");
 
         DemandeChangement d = DemandeChangement.builder()
                 .projet(projet)
@@ -67,7 +87,10 @@ public class DemandeChangementService {
                 .urgence(req.getUrgence())
                 .impactChangement(req.getImpactChangement())
                 .moduleErp(req.getModuleErp())
+                .effortEstime(req.getEffortEstime())
+                .dateLivraisonPrevue(req.getDateLivraisonPrevue())
                 .statut(StatutChangement.EN_ATTENTE)
+                .dateSoumission(LocalDateTime.now())
                 .build();
 
         if (req.getDemandeurId() != null)
@@ -75,26 +98,18 @@ public class DemandeChangementService {
         if (req.getChefProjetAssigneId() != null)
             d.setChefProjetAssigne(userRepo.getReferenceById(req.getChefProjetAssigneId()));
 
-        attachFiles(d, files);
         return DemandeChangementDto.from(demandeRepo.save(d));
     }
 
-    // ── Evaluation (approve / refuse) ──────────────────────────
     @Transactional
     public DemandeChangementDto evaluer(Long id, EvaluationRequestDto req) {
         DemandeChangement d = findOrThrow(id);
+        validateTransition(d.getStatut(), req.getStatut());
 
-        // Validate transition
-        if (d.getStatut() != StatutChangement.EN_ATTENTE &&
-                d.getStatut() != StatutChangement.EN_ANALYSE) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT,
-                    "Cannot evaluate a request with status: " + d.getStatut());
-        }
         if (req.getStatut() == StatutChangement.REFUSEE &&
-                (req.getCommentaire() == null || req.getCommentaire().isBlank())) {
+                (req.getCommentaire() == null || req.getCommentaire().isBlank()))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "A comment is mandatory when refusing a change request");
-        }
+                    "Un commentaire est obligatoire en cas de refus");
 
         d.setStatut(req.getStatut());
         d.setDateApprobation(LocalDateTime.now());
@@ -102,78 +117,80 @@ public class DemandeChangementService {
         if (req.getStatut() == StatutChangement.APPROUVEE) {
             d.setEffortEstime(req.getEffortEstime());
             d.setDateLivraisonPrevue(req.getDateLivraisonPrevue());
-            if (req.getDeveloppeurId() != null)
-                d.setDeveloppeur(userRepo.getReferenceById(req.getDeveloppeurId()));
         }
 
-        // Add comment (mandatory for refusal, optional for approval)
-        if (req.getCommentaire() != null && !req.getCommentaire().isBlank()) {
-            CommentaireChangement c = CommentaireChangement.builder()
-                    .contenu(req.getCommentaire())
-                    .demande(d)
-                    .auteur(req.getApprobateurId() != null ?
-                            userRepo.getReferenceById(req.getApprobateurId()) : null)
-                    .build();
-            d.getCommentaires().add(c);
-        }
+        if (req.getCommentaire() != null && !req.getCommentaire().isBlank())
+            addCommentInternal(d, req.getCommentaire(), req.getApprobateurId());
 
         return DemandeChangementDto.from(demandeRepo.save(d));
     }
 
-    // ── Status update (post-approval lifecycle) ────────────────
     @Transactional
-    public DemandeChangementDto updateStatut(Long id, StatutUpdateRequestDto req) {
+    public DemandeChangementDto updateStatut(Long id, StatutUpdateRequestDto req,
+                                             Long auteurId, String commentaire) {
         DemandeChangement d = findOrThrow(id);
+        validateTransition(d.getStatut(), req.getStatut());
         d.setStatut(req.getStatut());
         if (req.getStatut() == StatutChangement.FERMEE)
             d.setDateCloture(LocalDateTime.now());
+        String msg = (commentaire != null && !commentaire.isBlank())
+                ? commentaire : "Statut changé à : " + req.getStatut().name();
+        addCommentInternal(d, msg, auteurId);
         return DemandeChangementDto.from(demandeRepo.save(d));
     }
 
-    // ── Add comment ────────────────────────────────────────────
     @Transactional
     public DemandeChangementDto addComment(Long id, CommentaireRequestDto req) {
         DemandeChangement d = findOrThrow(id);
+        if (d.getStatut() == StatutChangement.FERMEE)
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Cannot comment on a closed change request");
         if (req.getContenu() == null || req.getContenu().isBlank())
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Comment content is required");
-        CommentaireChangement c = CommentaireChangement.builder()
-                .contenu(req.getContenu())
-                .demande(d)
-                .auteur(req.getAuteurId() != null ?
-                        userRepo.getReferenceById(req.getAuteurId()) : null)
-                .build();
-        d.getCommentaires().add(c);
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Comment content is required");
+        addCommentInternal(d, req.getContenu(), req.getAuteurId());
         return DemandeChangementDto.from(demandeRepo.save(d));
     }
 
-    // ── Delete ─────────────────────────────────────────────────
+    @Transactional
+    public DemandeChangementDto updatePlanning(Long id, EvaluationRequestDto req) {
+        DemandeChangement d = findOrThrow(id);
+        if (d.getStatut() != StatutChangement.APPROUVEE &&
+                d.getStatut() != StatutChangement.EN_COURS)
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Planning can only be updated for APPROUVEE or EN_COURS requests");
+        d.setEffortEstime(req.getEffortEstime());
+        d.setDateLivraisonPrevue(req.getDateLivraisonPrevue());
+        return DemandeChangementDto.from(demandeRepo.save(d));
+    }
+
     @Transactional
     public void delete(Long id) {
         DemandeChangement d = findOrThrow(id);
-        d.getFichiersJoints().forEach(f -> fileStorage.delete(f.getNomStockage()));
+        if (d.getStatut() == StatutChangement.FERMEE)
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Cannot delete a closed change request");
         demandeRepo.delete(d);
     }
 
-    // ── Helpers ────────────────────────────────────────────────
+    private void validateTransition(StatutChangement from, StatutChangement to) {
+        Set<StatutChangement> allowed = TRANSITIONS.getOrDefault(from, Set.of());
+        if (!allowed.contains(to))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    String.format("Transition non autorisée : %s → %s", from, to));
+    }
+
+    private void addCommentInternal(DemandeChangement d, String contenu, Long auteurId) {
+        CommentaireChangement c = CommentaireChangement.builder()
+                .contenu(contenu).demande(d).dateCreation(LocalDateTime.now())
+                .auteur(auteurId != null ? userRepo.getReferenceById(auteurId) : null)
+                .build();
+        d.getCommentaires().add(c);
+    }
+
     private DemandeChangement findOrThrow(Long id) {
         return demandeRepo.findByIdWithDetails(id)
                 .orElseThrow(() -> new EntityNotFoundException("Change request not found: " + id));
-    }
-
-    private void attachFiles(DemandeChangement d, List<MultipartFile> files) {
-        if (files == null) return;
-        for (MultipartFile f : files) {
-            if (f == null || f.isEmpty()) continue;
-            FileStorageService.StoredFile stored = fileStorage.store(f);
-            FichierJointChangement fj = FichierJointChangement.builder()
-                    .nomFichier(stored.nomFichier())
-                    .nomStockage(stored.nomStockage())
-                    .typeMime(stored.typeMime())
-                    .cheminStockage(stored.cheminStockage())
-                    .demande(d)
-                    .build();
-            d.getFichiersJoints().add(fj);
-        }
     }
 
     @SuppressWarnings("unchecked")

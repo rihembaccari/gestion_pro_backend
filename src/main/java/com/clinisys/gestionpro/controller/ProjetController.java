@@ -22,14 +22,22 @@ public class ProjetController {
     @GetMapping
     public ResponseEntity<List<ProjetResponse>> getAll(Authentication auth) {
         return ResponseEntity.ok(
-                projetService.getAllProjets(auth.getName(), isAdmin(auth)));
+                projetService.getAllProjets(auth.getName(), canViewAllProjets(auth)));
     }
 
     @GetMapping("/{id}")
     public ResponseEntity<ProjetResponse> getById(
             @PathVariable Long id, Authentication auth) {
         return ResponseEntity.ok(
-                projetService.getProjetById(id, auth.getName(), isAdmin(auth)));
+                projetService.getProjetById(id, auth.getName(), canViewAllProjets(auth)));
+    }
+
+    // ADMIN and CCB_MANAGER both need to see all projects
+    // (CCB needs the full list to create/evaluate change requests across projects)
+    private boolean canViewAllProjets(Authentication auth) {
+        return auth.getAuthorities().stream()
+                .anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN")
+                        || a.getAuthority().equals("ROLE_CCB_MANAGER"));
     }
 
     @PostMapping
@@ -62,7 +70,7 @@ public class ProjetController {
         return ResponseEntity.noContent().build();
     }
 
-    // Checks Spring Security authority — .roles("ADMIN") adds ROLE_ prefix automatically
+    // isAdmin used for write operations (create/update/delete remain admin-only)
     private boolean isAdmin(Authentication auth) {
         return auth.getAuthorities().stream()
                 .anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN"));

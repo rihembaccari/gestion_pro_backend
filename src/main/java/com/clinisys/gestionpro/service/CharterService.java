@@ -127,7 +127,7 @@ public class CharterService {
     public void deleteByProjetId(Long projetId) {
         ProjectCharter charter = charterRepo.findByProjetId(projetId)
                 .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND, "Aucune charte trouvée pour ce projet"));
+                        HttpStatus.NOT_FOUND, "No charter found for this project"));
         charterRepo.delete(charter);
     }
 

@@ -100,34 +100,16 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.PATCH,  "/api/taches/**").hasAnyRole("ADMIN", "CHEF_PROJET")
                         .requestMatchers(HttpMethod.DELETE, "/api/taches/**").hasAnyRole("ADMIN", "CHEF_PROJET")
 
-                        // ── AI Task Generation ─────────────────────────────
-                        .requestMatchers("/api/projets/*/ai/**").hasAnyRole("ADMIN", "CHEF_PROJET")
-                        .requestMatchers("/api/ai/taches/**").hasAnyRole("ADMIN", "CHEF_PROJET")
+                        .requestMatchers(HttpMethod.POST,   "/api/projets/**").hasAnyRole("ADMIN", "CHEF_PROJET")
 
-                        .requestMatchers("/api/projets/*/ai/risques/**").hasAnyRole("ADMIN", "CHEF_PROJET")
-                        .requestMatchers("/api/ai/risques/**").hasAnyRole("ADMIN", "CHEF_PROJET")
-
+                        // Changements — all role enforcement via @PreAuthorize
+                        .requestMatchers("/api/changements/**").authenticated()
+                        .requestMatchers("/api/projets/*/changements").authenticated()
+                        .requestMatchers("/api/projets/*/changements/**").authenticated()
                         .anyRequest().authenticated()
                 )
                 .sessionManagement(session ->
                         session.sessionCreationPolicy(SessionCreationPolicy.STATELESS)
-                )
-                // 401 when token missing/invalid, 403 when role insufficient
-                .exceptionHandling(ex -> ex
-                        .authenticationEntryPoint((request, response, authException) -> {
-                            response.setContentType("application/json;charset=UTF-8");
-                            response.setStatus(401);
-                            response.getWriter().write(
-                                    "{\"error\":\"Missing or invalid token — please log in\"}"
-                            );
-                        })
-                        .accessDeniedHandler((request, response, accessDeniedException) -> {
-                            response.setContentType("application/json;charset=UTF-8");
-                            response.setStatus(403);
-                            response.getWriter().write(
-                                    "{\"error\":\"Access denied — insufficient permissions\"}"
-                            );
-                        })
                 )
                 .addFilterBefore(
                         jwtAuthenticationFilter(),

@@ -116,7 +116,7 @@ public class ProcessusService {
         t.setTitre(td.getNom() != null ? td.getNom() : "");
         t.setDateDebut(td.getDateDebut());
         t.setDateFin(td.getDateFin());
-        t.setStatut(td.getStatut() != null ? td.getStatut() : "Planifiée");
+        t.setStatut(td.getStatut() != null ? td.getStatut() : "Planned");
         t.setProjet(projet);
         t.setRaciR(td.getRaciRId() != null ? userRepo.getReferenceById(td.getRaciRId()) : null);
         t.setRaciA(td.getRaciAId() != null ? userRepo.getReferenceById(td.getRaciAId()) : null);

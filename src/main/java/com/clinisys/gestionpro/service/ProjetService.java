@@ -48,7 +48,7 @@ public class ProjetService {
     @Transactional
     public ProjetResponse createProjet(ProjetRequest req, boolean isAdmin) {
         if (!isAdmin) throw new ResponseStatusException(HttpStatus.FORBIDDEN,
-                "Seul un administrateur peut créer un projet");
+                "Only an administrator can create a project");
         Projet projet = new Projet();
         applyRequest(projet, req);
         return toResponse(projetRepository.save(projet));
@@ -63,7 +63,7 @@ public class ProjetService {
             if (projet.getChefProjet() == null ||
                     !projet.getChefProjet().getEmail().equals(callerEmail)) {
                 throw new ResponseStatusException(HttpStatus.FORBIDDEN,
-                        "Vous ne pouvez modifier que vos propres projets");
+                        "You can only update your own projects");
             }
         }
         projet.getLignesFacturation().clear();
@@ -77,7 +77,7 @@ public class ProjetService {
     @Transactional
     public void deleteProjet(Long id, boolean isAdmin) {
         if (!isAdmin) throw new ResponseStatusException(HttpStatus.FORBIDDEN,
-                "Seul un administrateur peut supprimer un projet");
+                "Only an administrator can delete a project");
 
         Projet projet = findOrThrow(id);
         checkNoMouvements(projet);
@@ -95,8 +95,8 @@ public class ProjetService {
         if (factCount > 0 || reglCount > 0) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     String.format(
-                            "Ce projet contient %d ligne(s) de facturation et %d ligne(s) de règlement. " +
-                                    "Supprimez d'abord ces éléments avant de supprimer le projet.",
+                            "This project has %d billing line(s) and %d payment line(s). " +
+                                    "Remove these items before deleting the project.",
                             factCount, reglCount));
         }
     }
@@ -105,7 +105,7 @@ public class ProjetService {
     private Projet findOrThrow(Long id) {
         return projetRepository.findByIdWithDetails(id)
                 .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND, "Project not found avec l'ID : " + id));
+                        HttpStatus.NOT_FOUND, "Project not found with ID: " + id));
     }
 
     private void applyRequest(Projet projet, ProjetRequest req) {

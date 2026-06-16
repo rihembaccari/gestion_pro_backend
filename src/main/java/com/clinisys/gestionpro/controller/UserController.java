@@ -69,7 +69,7 @@ public class UserController {
             try { role = User.Role.valueOf(req.getRole().toUpperCase().trim()); }
             catch (IllegalArgumentException e) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                        "Invalid role. Valeurs acceptées : ADMIN, CHEF_PROJET");
+                        "Invalid role. Accepted values: ADMIN, CHEF_PROJET, CCB_MANAGER");
             }
         }
 
@@ -111,7 +111,7 @@ public class UserController {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Password is required");
 
         userService.resetPassword(id, newPassword);
-        return ResponseEntity.ok("Mot de passe mis à jour");
+        return ResponseEntity.ok("Password updated successfully");
     }
 
     // ── DELETE user — ADMIN only
@@ -132,7 +132,7 @@ public class UserController {
                 .anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN"));
         if (!isAdmin)
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,
-                    "Accès réservé aux administrateurs");
+                    "Access restricted to administrators");
     }
 
     private UserDTO toDTO(User user) {

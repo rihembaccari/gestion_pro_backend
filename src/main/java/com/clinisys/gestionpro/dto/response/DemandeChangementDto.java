@@ -5,6 +5,7 @@ import com.clinisys.gestionpro.entity.enums.*;
 import lombok.*;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -35,10 +36,29 @@ public class DemandeChangementDto {
     private String            chefProjetAssigneNom;
     private Long              developpeurId;
     private String            developpeurNom;
-    private List<CommentaireDto>  commentaires;
-    private List<FichierInfo>     fichiersJoints;
+    private List<CommentaireDto> commentaires;
+    private List<FichierInfo>    fichiersJoints;
 
     public static DemandeChangementDto from(DemandeChangement d) {
+        // Safe collection access — may be empty if not fetched
+        List<CommentaireDto> comments = new ArrayList<>();
+        try {
+            if (d.getCommentaires() != null) {
+                comments = d.getCommentaires().stream()
+                        .map(CommentaireDto::from)
+                        .collect(Collectors.toList());
+            }
+        } catch (Exception ignored) {}
+
+        List<FichierInfo> fichiers = new ArrayList<>();
+        try {
+            if (d.getFichiersJoints() != null) {
+                fichiers = d.getFichiersJoints().stream()
+                        .map(FichierInfo::from)
+                        .collect(Collectors.toList());
+            }
+        } catch (Exception ignored) {}
+
         return DemandeChangementDto.builder()
                 .id(d.getId())
                 .idChangementString(d.getIdChangementString())
@@ -64,8 +84,8 @@ public class DemandeChangementDto {
                 .chefProjetAssigneNom(fullName(d.getChefProjetAssigne()))
                 .developpeurId(d.getDeveloppeur() != null ? d.getDeveloppeur().getId() : null)
                 .developpeurNom(fullName(d.getDeveloppeur()))
-                .commentaires(d.getCommentaires().stream().map(CommentaireDto::from).collect(Collectors.toList()))
-                .fichiersJoints(d.getFichiersJoints().stream().map(FichierInfo::from).collect(Collectors.toList()))
+                .commentaires(comments)
+                .fichiersJoints(fichiers)
                 .build();
     }
 
@@ -83,12 +103,17 @@ public class DemandeChangementDto {
         private String dateCreation;
 
         public static CommentaireDto from(CommentaireChangement c) {
+            String auteur = "System";
+            try {
+                if (c.getAuteur() != null) {
+                    auteur = ((c.getAuteur().getPrenom() != null ? c.getAuteur().getPrenom() : "") + " " +
+                            (c.getAuteur().getNom()    != null ? c.getAuteur().getNom()    : "")).trim();
+                }
+            } catch (Exception ignored) {}
             return CommentaireDto.builder()
                     .id(c.getId())
                     .contenu(c.getContenu())
-                    .auteurNom(c.getAuteur() != null ?
-                            ((c.getAuteur().getPrenom()!=null?c.getAuteur().getPrenom():"")+" "+
-                                    (c.getAuteur().getNom()!=null?c.getAuteur().getNom():"")).trim() : "Système")
+                    .auteurNom(auteur)
                     .dateCreation(c.getDateCreation() != null ? c.getDateCreation().toString() : "")
                     .build();
         }
@@ -103,8 +128,10 @@ public class DemandeChangementDto {
 
         public static FichierInfo from(FichierJointChangement f) {
             return FichierInfo.builder()
-                    .id(f.getId()).nomFichier(f.getNomFichier())
-                    .typeMime(f.getTypeMime()).cheminStockage(f.getCheminStockage())
+                    .id(f.getId())
+                    .nomFichier(f.getNomFichier())
+                    .typeMime(f.getTypeMime())
+                    .cheminStockage(f.getCheminStockage())
                     .build();
         }
     }

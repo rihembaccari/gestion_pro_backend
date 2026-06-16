@@ -15,7 +15,7 @@ import java.util.List;
 @Data
 public class ProjetRequest {
 
-    @NotBlank(message = "Le nom du projet est obligatoire")
+    @NotBlank(message = "Project name is required")
     private String nom;
 
     private String description;
@@ -28,7 +28,7 @@ public class ProjetRequest {
 
     private LocalDate dateFinPrevue;
 
-    @NotNull(message = "Le statut est obligatoire")   // NotNull for Long, NOT NotBlank
+    @NotNull(message = "Status is required")   // NotNull for Long, NOT NotBlank
     private Long statutId;
 
     private Long regionId;

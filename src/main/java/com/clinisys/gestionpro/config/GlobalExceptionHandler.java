@@ -93,7 +93,7 @@ public class GlobalExceptionHandler {
     public ResponseEntity<Map<String, String>> handleDataIntegrity(
             DataIntegrityViolationException ex) {
         String detail = ex.getMostSpecificCause().getMessage();
-        String message = "Violation de contrainte de base de données";
+        String message = "Database constraint violation";
 
         // Make the message more user-friendly
         if (detail != null) {
@@ -134,8 +134,8 @@ public class GlobalExceptionHandler {
                 .status(HttpStatus.BAD_REQUEST)
                 .body(Map.of(
                         "error",  "Multipart error",
-                        "detail", "N'ajoutez pas Content-Type manuellement dans Postman. " +
-                                "Utilisez l'onglet form-data et laissez Postman gérer le boundary."
+                        "detail", "Do not manually set Content-Type in Postman. " +
+                                "Use the form-data tab and let Postman handle the boundary."
                 ));
     }
 
